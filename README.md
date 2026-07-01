@@ -1,208 +1,116 @@
 ```mermaid
 flowchart TB
-    subgraph DATA["📦 数据层"]
-        A1["load_iris()<br/>sklearn Fisher Iris<br/>150样本 × 4特征"]
-        A2["load_from_csv()<br/>外部鸢尾花CSV<br/>（迁移聚类）"]
-        A1 --> A3["Pandas DataFrame<br/>+ target + target_name"]
-        A2 --> A3
+    %% ============================================
+    %% 第一阶段：数据准备
+    %% ============================================
+    subgraph PHASE1["阶段一：数据准备"]
+        direction TB
+        A1["<b>数据加载</b><br/>Fisher Iris (150×4×3)<br/>sklearn.datasets.load_iris()"]
+        A2["<b>EDA 探索性分析</b><br/>统计描述 + 特征分布直方图<br/>+ 相关性热力图"]
+        A3["<b>数据预处理</b><br/>StandardScaler 标准化<br/>μ=0, σ=1"]
+        A4["<b>📏 肘部法则</b><br/>K=1~10 分别聚类<br/>绘制 WCSS 下降曲线"]
+        A4 --> A5["<b>确定 K=3</b><br/>K=1:600→K=2:222→<b>K=3:140</b>→K=4:114<br/>K=3 处出现明显拐点"]
+        A1 --> A2 --> A3 --> A4
     end
 
-    subgraph EDA["🔍 EDA 探索性分析"]
-        B1["get_statistics()<br/>均值/方差/分位数"]
-        B2["plot_feature_distributions()<br/>4类特征直方图"]
-        B3["plot_correlation_heatmap()<br/>特征相关性矩阵"]
+    %% ============================================
+    %% 第二阶段：发现问题 → K-means 的局限
+    %% ============================================
+    subgraph PHASE2["阶段二：发现问题 — K-means 局部最优"]
+        direction TB
+        B1["<b>K-means (random init, n_init=1)</b><br/>随机初始化聚类中心"]
+        B1 --> B2["运行结果高度不稳定<br/>不同 random_state 产生不同聚类划分"]
+        B2 --> B3["<b>🛡️ 五层防御体系定量验证</b>"]
+        B3 --> B4["L1 中心间距: ✅ 充分分散<br/>L2 惯性值CV: ⚠️ 0.127 (高风险)<br/>L3 ARI鲁棒性: ⚠️ 仅13.3%完美<br/>L4 直方图诊断: ✅ 单峰<br/>L5 Ward种子: ⚠️ 差0.8%"]
+        B4 --> B5["<b>结论：局部最优风险真实且严重</b><br/>n_init=1 时 86.7% 概率失败"]
     end
 
-    subgraph PREPROCESS["⚙️ 数据预处理"]
-        C1["StandardScaler<br/>标准化 (μ=0, σ=1)"]
-        C2["MinMaxScaler<br/>归一化 [0,1]"]
-        C1 --> C3["→ 选定 StandardScaler<br/>（Silhouette 对比验证）"]
-        C2 --> C3
+    A5 --> B1
+
+    %% ============================================
+    %% 第三阶段：改进方案
+    %% ============================================
+    subgraph PHASE3["阶段三：改进方案"]
+        direction TB
+        C1["<b>方案 A：K-means++</b><br/>概率加权距离采样初始化<br/>n_init=10 多次运行取最优"]
+        C1 --> C2["<b>Iris 上达到全局最优</b><br/>ARI=0.6201, WCSS=139.82<br/>工程手段规避了局部最优"]
+        
+        C3["<b>方案 B：⭐ PSO-Kmeans</b><br/>粒子群全局搜索初始中心<br/>30粒子 × 智能迭代<br/>→ Lloyd 精调"]
+        C3 --> C4["<b>算法机理层面解决</b><br/>单次智能搜索替代多次盲猜<br/>面向高维复杂数据增强"]
     end
 
-    subgraph ELBOW["📏 肘部法则"]
-        D1["BaselineKMeans<br/>K=1 ~ 10"]
-        D1 --> D2["plot_elbow_method()<br/>惯性值 WCSS 曲线"]
-        D2 --> D3["→ K=3 最优<br/>WCSS下降拐点清晰"]
+    B5 --> C1
+    B5 --> C3
+
+    %% ============================================
+    %% 第四阶段：评估对比
+    %% ============================================
+    subgraph PHASE4["阶段四：多算法统一评估对比"]
+        direction TB
+        D1["<b>六算法对比矩阵</b>"]
+        D2["① K-means(random) — 下限基准<br/>② K-means++ — 工程基准<br/>③ ⭐ PSO-Kmeans — 核心创新<br/>④ ⭐ FCM — 软聚类对比<br/>⑤ Ward 层次聚类 — 确定性参照<br/>⑥ DBSCAN — 异质范式参照"]
+        D1 --> D2
+        
+        D3["<b>7 项评估指标</b>"]
+        D4["内部: Silhouette / CH / DB<br/>外部: ARI / NMI / FMI<br/>模糊专用: PC / PE"]
+        D3 --> D4
+        
+        D5["<b>13 种可视化输出</b>"]
+        D6["PCA散点 / Pairplot / 雷达图<br/>PSO收敛曲线 / FCM隶属度热力图<br/>边界分析 / 惯性值直方图<br/>六算法雷达图 / 肘部法则曲线"]
+        D5 --> D6
     end
 
-    A3 --> B1 & B2 & B3
-    B1 & B2 & B3 --> C1 & C2
-    C3 --> D1
+    C2 --> D1
+    C4 --> D1
+    D2 --> D3
+    D4 --> D5
 
-    subgraph BASELINE["📊 Baseline K-means++"]
-        E1["BaselineKMeans<br/>init='k-means++'<br/>n_init=10"]
-        E1 --> E2["输出: labels_ / centers_ / inertia_"]
+    %% ============================================
+    %% 结论
+    %% ============================================
+    subgraph CONCLUSION["结论"]
+        E1["<b>K-means++ n_init=10 → Iris 上已足够</b><br/><b>PSO-Kmeans → 面向高维复杂数据的算法级方案</b><br/><b>FCM → 软聚类量化边界模糊性</b><br/><b>六算法矩阵 → 全面的算法选型参考</b>"]
     end
 
-    D3 --> E1
+    D6 --> E1
 
-    subgraph PSO["⭐ PSO-Kmeans 核心创新"]
-        F1["粒子群初始化<br/>30粒子 × 12维<br/>（K×d=3×4）"]
-        F1 --> F2["适应度评估<br/>fitness = 1/(1+WCSS)"]
-        F2 --> F3["PSO 全局搜索<br/>速度更新 + 位置更新<br/>w=0.72, c1=c2=1.49<br/>早停: 15代无改进"]
-        F3 --> F4["提取 gbest<br/>→ 初始聚类中心"]
-        F4 --> F5["Lloyd 迭代精调<br/>分配→更新→收敛<br/>≤300轮"]
-        F5 --> F6["输出: labels_ / centers_<br/>inertia_ / convergence_curve_"]
-    end
-
-    subgraph FCM["⭐ FCM 模糊C均值 辅助创新"]
-        G1["随机初始化隶属度矩阵 U<br/>每行归一化 (Σu=1)"]
-        G1 --> G2["加权更新聚类中心<br/>c_j = Σ(u^m_ij · x_i) / Σ(u^m_ij)"]
-        G2 --> G3["更新隶属度矩阵<br/>u_ij ∝ 1/d²^(1/(m-1))<br/>模糊因子 m=2.0"]
-        G3 --> G4{"||U_new - U_old|| < 10⁻⁵ ?"}
-        G4 -- 否 --> G2
-        G4 -- 是 --> G5["收敛: U_ / centers_"]
-        G5 --> G6["硬化: labels_ = argmax(U_)"]
-        G6 --> G7["边界样本识别<br/>max_membership < 0.6"]
-    end
-
-    D3 --> F1
-    D3 --> G1
-
-    subgraph EVAL["📐 7项评估指标"]
-        H1["内部指标<br/>Silhouette / CH / DB"]
-        H2["外部指标<br/>ARI / NMI / FMI"]
-        H3["模糊专用<br/>PC (划分系数)<br/>PE (划分熵)"]
-    end
-
-    subgraph COMPARE["🏆 六算法统一对比"]
-        I1["1. K-means (random init)"]
-        I2["2. K-means++"]
-        I3["3. PSO-Kmeans ⭐"]
-        I4["4. FCM ⭐"]
-        I5["5. Ward 层次聚类"]
-        I6["6. DBSCAN<br/>网格搜索 eps ∈ [0.5,4.0]<br/>min_samples ∈ {2,3,5}"]
-        I1 & I2 & I3 & I4 & I5 & I6 --> I7["evaluate_all() × 6<br/>→ comparison_all_algorithms.csv"]
-        I7 --> I8["plot_algorithm_radar_comparison()<br/>六算法雷达图"]
-    end
-
-    E2 --> EVAL
-    F6 --> EVAL
-    G6 --> EVAL
-    EVAL --> COMPARE
-
-    subgraph VIS["🎨 13种可视化输出"]
-        J1["PCA散点图<br/>聚类标签 vs 真实标签"]
-        J2["Seaborn Pairplot<br/>特征两两散点矩阵"]
-        J3["雷达图<br/>簇心四维特征差异"]
-        J4["PSO收敛曲线<br/>适应度 vs 迭代次数"]
-        J5["FCM隶属度热力图<br/>行=样本, 列=簇"]
-        J6["FCM边界分析图<br/>最大隶属度分布"]
-        J7["惯性值分布直方图<br/>单峰/多峰诊断"]
-        J8["六算法雷达图"]
-    end
-
-    COMPARE --> VIS
-
-    subgraph DEFENSE["🛡️ 五层防御体系验证"]
-        K1["L1: K-means++ 中心间距"]
-        K2["L2: 惯性值 CV (50 runs)"]
-        K3["L3: ARI鲁棒性 (30 seeds)"]
-        K4["L4: 惯性值直方图 (100 runs)"]
-        K5["L5: Ward种子预引导"]
-        K1 --> K2 --> K3 --> K4 --> K5
-        K5 --> K6["→ 每层判定 PASS/FAIL<br/>CV=0.127 → 证明局部最优风险"]
-    end
-
-    VIS --> DEFENSE
-
-    subgraph TRANSFER["🔄 迁移聚类分析"]
-        L1["load_from_csv()<br/>加载外部鸢尾花CSV"]
-        L1 --> L2["同一 StandardScaler"]
-        L2 --> L3["同一 PSO-Kmeans + FCM 流水线"]
-        L3 --> L4["源 vs 目标 ARI 对比"]
-        L4 --> L5["→ 验证算法泛化能力<br/>ARI降幅 < 0.02 (15%噪声)"]
-    end
-
-    DEFENSE --> TRANSFER
-    TRANSFER --> M["✅ 结论: PSO-Kmeans全局搜索<br/>+ FCM软聚类边界量化<br/>+ 六算法评估矩阵<br/>+ 迁移验证泛化能力"]
-
-    style PSO fill:#e8f5e9,stroke:#2e7d32,stroke-width:3px
-    style FCM fill:#fff3e0,stroke:#ef6c00,stroke-width:3px
-    style COMPARE fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
-    style DEFENSE fill:#fce4ec,stroke:#c62828,stroke-width:2px
-    style TRANSFER fill:#f3e5f5,stroke:#6a1b9a,stroke-width:2px
+    %% 样式
+    style PHASE2 fill:#fce4ec,stroke:#c62828,stroke-width:2px
+    style PHASE3 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    style PHASE4 fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
+    style A4 fill:#fff9c4,stroke:#f9a825,stroke-width:2px
+    style B3 fill:#ffebee,stroke:#b71c1c,stroke-width:2px
+    style C3 fill:#c8e6c9,stroke:#2e7d32,stroke-width:3px
 ```
 
-## PlantUML 版本 (备用)
+---
 
-```plantuml
-@startuml
-title 基于 PSO-Kmeans + FCM 的鸢尾花聚类分析\n完整实现流程
+## 肘部法则说明
 
-|数据层|
-start
-:load_iris() 加载 Fisher Iris\n或 load_from_csv() 加载外部 CSV;
-:构建 Pandas DataFrame\n(target + target_name);
+### 在流程中的位置
 
-|EDA|
-:统计描述 get_statistics();
-:特征分布直方图;
-:相关性热力图;
-
-|预处理|
-:StandardScaler 标准化\n(μ=0, σ=1);
-note right: 对比 MinMaxScaler\n选用 StandardScaler
-
-|肘部法则|
-:K-means K=1~10;
-:绘制惯性值 WCSS 曲线;
-:确定最优 K=3;
-
-fork
-  |⭐ PSO-Kmeans|
-  :粒子群初始化\n30粒子 × 12维;
-  :适应度 1/(1+WCSS);
-  :PSO全局搜索\nw=0.72, c1=c2=1.49;
-  :提取gbest → 初始中心;
-  :Lloyd迭代精调 ≤300轮;
-  :输出 labels_/centers_/inertia_;
-
-fork again
-  |⭐ FCM|
-  :随机初始化隶属度矩阵U;
-  :加权更新聚类中心;
-  :更新隶属度矩阵 (m=2.0);
-  repeat
-    :迭代;
-  repeat while (||U_new - U_old|| ≥ 10⁻⁵?)
-  :收敛: U_/centers_;
-  :硬化 labels_ = argmax(U_);
-  :边界识别 max_mem < 0.6;
-
-fork again
-  |Baseline K-means++|
-  :K-means++ n_init=10;
-  
-endfork
-
-|六算法统一评估|
-:K-means(random)/K-means++/PSO-Kmeans\n/FCM/Ward/DBSCAN;
-:7项指标评估;
-note right
-  内部: Silhouette/CH/DB
-  外部: ARI/NMI/FMI
-  模糊: PC/PE
-endnote
-:六算法雷达图;
-
-|可视化 (13种)|
-:PCA散点图/Pairplot/雷达图;
-:PSO收敛曲线;
-:FCM隶属度热力图/边界分析;
-:惯性值分布直方图;
-
-|五层防御验证|
-:L1 中心间距 → L2 CV(50runs)\n→ L3 ARI(30seeds) → L4 直方图(100runs)\n→ L5 Ward种子;
-:判定 PASS/FAIL;
-
-|迁移聚类|
-:load_from_csv() 加载新数据集;
-:同一流水线运行;
-:源 vs 目标 ARI 对比;
-
-stop
-
-@enduml
 ```
+数据预处理 (StandardScaler) → 📏 肘部法则 → 确定 K=3 → 开始聚类
+```
+
+它在**所有聚类算法之前**，因为 K-means 系列都需要你提前指定 K 值。
+
+### 为什么需要它
+
+K-means 不会自己判断"数据该分几类"——你必须告诉它 K。在无监督学习中你没有标签，肘部法则用数据内在结构来推断 K：
+
+```
+K=1: WCSS=600  ← 全挤一簇
+K=2: WCSS=222  ← 大幅下降 378
+K=3: WCSS=140  ← 下降 82，之后趋于平缓 ⬅ 拐点
+K=4: WCSS=114  ← 下降 26
+K=5: WCSS= 91  ← 下降 23
+```
+
+K=3 之后每多分一类的收益骤降——这就是"肘部"。K=3 恰好等于鸢尾花的真实物种数，说明数据的内在簇结构与生物学分类一致。
+
+### 不是发现问题的手段
+
+肘部法则不诊断任何算法的缺陷。它是**聚类前的准备工作**，确保后续所有算法都在正确的 K 值下运行。
+
+---
